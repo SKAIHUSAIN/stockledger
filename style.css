@@ -59,8 +59,9 @@ body {
 
 .form-group { margin-bottom: 1rem; }
 .form-group label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem; }
+.form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 
-input {
+input, textarea {
   width: 100%;
   padding: 0.6rem 0.75rem;
   border: 1px solid #d1d5db;
@@ -68,11 +69,19 @@ input {
   font-size: 0.95rem;
 }
 
-input:focus { outline: none; border-color: #2563eb; }
+textarea {
+  background: #f9fafb;
+  color: #374151;
+  font-size: 0.85rem;
+  resize: none;
+}
+
+input:focus, textarea:focus { outline: none; border-color: #2563eb; }
 .error-text { color: #dc2626; font-size: 0.85rem; margin-bottom: 0.75rem; }
 
-button { cursor: pointer; border: none; border-radius: 6px; font-weight: 600; transition: opacity 0.15s; }
+button { cursor: pointer; border: none; border-radius: 6px; font-weight: 600; transition: opacity 0.15s, transform 0.05s; }
 button:hover { opacity: 0.9; }
+button:active { transform: scale(0.97); }
 
 .btn-primary { background: #2563eb; color: #ffffff; padding: 0.65rem 1rem; }
 .btn-secondary { background: #e5e7eb; color: #1f2937; padding: 0.5rem 0.85rem; }
@@ -111,6 +120,8 @@ button:hover { opacity: 0.9; }
 
 .stat-label { display: block; font-size: 0.85rem; color: #6b7280; }
 .stat-value { font-size: 1.65rem; color: #111827; }
+.alert-card { cursor: pointer; }
+.alert-card:hover { border-color: #fca5a5; }
 .alert-card .stat-value { color: #dc2626; }
 
 .view-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
@@ -157,7 +168,7 @@ th { background: #f9fafb; color: #4b5563; font-weight: 600; }
 }
 
 .badge-ok { background: #dcfce7; color: #166534; }
-.badge-low { background: #fee2e2; color: #991b1b; }
+.badge-low { background: #fee2e2; color: #991b1b; cursor: pointer; }
 .badge-in { background: #dcfce7; color: #166534; }
 .badge-out { background: #fef3c7; color: #92400e; }
 .badge-new { background: #dbeafe; color: #1e40af; }
@@ -165,11 +176,14 @@ th { background: #f9fafb; color: #4b5563; font-weight: 600; }
 .badge-del { background: #fee2e2; color: #991b1b; }
 
 .qty-btn {
-  padding: 0.3rem 0.65rem;
-  margin-right: 0.25rem;
+  padding: 0.3rem 0.6rem;
+  margin-right: 0.2rem;
   background: #f3f4f6;
   border: 1px solid #d1d5db;
+  font-size: 0.85rem;
 }
+
+.qty-btn:hover { background: #e5e7eb; }
 
 .modal-backdrop {
   position: fixed;
@@ -179,15 +193,102 @@ th { background: #f9fafb; color: #4b5563; font-weight: 600; }
   align-items: center;
   justify-content: center;
   padding: 1rem;
+  z-index: 900;
 }
 
 .modal-card {
   background: #ffffff;
   width: 100%;
-  max-width: 440px;
+  max-width: 450px;
   padding: 1.5rem;
   border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
 }
 
-.modal-card h3 { margin-bottom: 1rem; }
-.modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+.modal-card h3 { margin-bottom: 0.75rem; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+
+/* Windows-style bottom-right floating notification */
+.toast-container {
+  position: fixed;
+  bottom: 1.25rem;
+  right: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  z-index: 1000;
+  max-width: 360px;
+  width: calc(100vw - 2.5rem);
+}
+
+.toast-card {
+  background: #ffffff;
+  border-left: 4px solid #dc2626;
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  border-top: 1px solid #e5e7eb;
+  border-right: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e5e7eb;
+  animation: slideInRight 0.22s ease-out;
+}
+
+.toast-info {
+  border-left-color: #2563eb;
+}
+
+.toast-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.toast-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #111827;
+}
+
+.toast-close {
+  background: transparent;
+  color: #6b7280;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0 0.25rem;
+}
+
+.toast-body {
+  font-size: 0.85rem;
+  color: #374151;
+  margin-bottom: 0.6rem;
+}
+
+.toast-action-btn {
+  display: block;
+  width: 100%;
+  text-align: center;
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  padding: 0.45rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.toast-action-btn:hover {
+  background: #fee2e2;
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}

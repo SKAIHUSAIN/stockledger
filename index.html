@@ -71,8 +71,8 @@
           <span class="stat-label">Total Inventory Value</span>
           <strong id="stat-value" class="stat-value">₱0.00</strong>
         </div>
-        <div class="stat-card alert-card">
-          <span class="stat-label">Low-Stock Alerts</span>
+        <div class="stat-card alert-card" onclick="triggerLowStockReminder()" title="Click to review low-stock items">
+          <span class="stat-label">Low-Stock Alerts (Click to Notify)</span>
           <strong id="stat-low" class="stat-value">0</strong>
         </div>
       </section>
@@ -119,7 +119,7 @@
                   <th>Unit Price</th>
                   <th>In Stock</th>
                   <th>Status</th>
-                  <th>Quick Stock</th>
+                  <th>Quick / Bulk Stock</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -135,7 +135,7 @@
           <div class="table-header">
             <div>
               <h3>Stock Activity History</h3>
-              <p class="muted">Cloud-synced audit log recording every creation, edit, stock adjustment, and deletion with date & time.</p>
+              <p class="muted">Cloud-synced audit log recording every creation, edit, stock adjustment, restock, and deletion with date & time.</p>
             </div>
           </div>
           <div class="table-responsive">
@@ -158,7 +158,7 @@
     </main>
   </div>
 
-  <!-- EDIT MODAL -->
+  <!-- EDIT PRODUCT MODAL (INCLUDES DIRECT UNIT EDITING) -->
   <div id="edit-modal" class="modal-backdrop hidden">
     <div class="modal-card">
       <h3>Edit Product Details</h3>
@@ -180,9 +180,15 @@
           <label>Supplier</label>
           <input type="text" id="edit-supplier" placeholder="Supplier name" />
         </div>
-        <div class="form-group">
-          <label>Unit Price (₱)</label>
-          <input type="number" id="edit-price" required min="0" step="0.01" />
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>In Stock (Units)</label>
+            <input type="number" id="edit-qty" required min="0" />
+          </div>
+          <div class="form-group">
+            <label>Unit Price (₱)</label>
+            <input type="number" id="edit-price" required min="0" step="0.01" />
+          </div>
         </div>
         <div class="form-group">
           <label>Low-Stock Alert Threshold</label>
@@ -195,6 +201,57 @@
       </form>
     </div>
   </div>
+
+  <!-- BULK ORDER / ADJUST MODAL -->
+  <div id="bulk-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Bulk Stock Adjustment</h3>
+      <p id="bulk-item-label" class="muted" style="margin-bottom: 1rem;"></p>
+      <input type="hidden" id="bulk-id" />
+      <div class="form-group">
+        <label for="bulk-amount">Enter Quantity (Units)</label>
+        <input type="number" id="bulk-amount" min="1" value="10" required />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="closeBulkModal()">Cancel</button>
+        <button type="button" class="btn-danger" onclick="applyBulkAdjust(-1)">- Deduct Stock</button>
+        <button type="button" class="btn-primary" onclick="applyBulkAdjust(1)">+ Add Stock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUPPLIER RESTOCK & NOTIFICATION MODAL -->
+  <div id="restock-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Notify Supplier & Restock</h3>
+      <p id="restock-item-summary" class="muted" style="margin-bottom: 1rem;"></p>
+      <input type="hidden" id="restock-id" />
+
+      <div class="form-group">
+        <label for="restock-supplier">Supplier Name</label>
+        <input type="text" id="restock-supplier" placeholder="Enter supplier name" oninput="updateSupplierMessage()" />
+      </div>
+
+      <div class="form-group">
+        <label for="restock-qty">Quantity Needed (Units)</label>
+        <input type="number" id="restock-qty" min="1" required oninput="updateSupplierMessage()" />
+      </div>
+
+      <div class="form-group">
+        <label>Ready-to-Send Supplier Message</label>
+        <textarea id="restock-message" rows="3" readonly></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="closeRestockModal()">Close</button>
+        <button type="button" class="btn-secondary" onclick="copySupplierNoticeOnly()">Copy Notice Only</button>
+        <button type="button" class="btn-primary" onclick="confirmRestockOrder()">Confirm & Add Stock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING WINDOWS-STYLE NOTIFICATION CONTAINER -->
+  <div id="toast-container" class="toast-container"></div>
 
   <script src="app.js"></script>
 </body>
