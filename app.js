@@ -8,7 +8,6 @@ let currentUser = null;
 let inventoryItems = [];
 let historyLogs = [];
 
-// Check existing session on load
 window.addEventListener("DOMContentLoaded", async () => {
   const { data: { session } } = await sb.auth.getSession();
   if (session?.user) {
@@ -89,7 +88,6 @@ function switchDashboardTab(tab) {
   document.getElementById("panel-history").classList.toggle("hidden", isInv);
 }
 
-// READ from Supabase
 async function loadCloudData() {
   const [invRes, histRes] = await Promise.all([
     sb.from("inventory").select("*").order("created_at", { ascending: false }),
@@ -115,7 +113,6 @@ async function logHistory(action, sku, name, changeText, resultingStock) {
   }]);
 }
 
-// CREATE
 async function addItem(event) {
   event.preventDefault();
   const item = {
@@ -123,6 +120,7 @@ async function addItem(event) {
     name: document.getElementById("item-name").value.trim(),
     sku: document.getElementById("item-sku").value.trim().toUpperCase(),
     category: document.getElementById("item-category").value.trim(),
+    supplier: document.getElementById("item-supplier").value.trim() || "N/A",
     qty: parseInt(document.getElementById("item-qty").value, 10),
     price: parseFloat(document.getElementById("item-price").value),
     min_stock: parseInt(document.getElementById("item-min").value, 10)
@@ -134,12 +132,11 @@ async function addItem(event) {
     return;
   }
 
-  await logHistory("CREATED", item.sku, item.name, `+${item.qty} initial`, item.qty);
+  await logHistory("CREATED", item.sku, item.name, `+${item.qty} initial (${item.supplier})`, item.qty);
   document.getElementById("item-form").reset();
   await loadCloudData();
 }
 
-// UPDATE (Stock In / Stock Out)
 async function adjustStock(id, delta) {
   const item = inventoryItems.find((i) => i.id === id);
   if (!item) return;
@@ -162,7 +159,6 @@ async function adjustStock(id, delta) {
   await loadCloudData();
 }
 
-// UPDATE (Edit Product Details Modal)
 function openEditModal(id) {
   const item = inventoryItems.find((i) => i.id === id);
   if (!item) return;
@@ -171,6 +167,7 @@ function openEditModal(id) {
   document.getElementById("edit-name").value = item.name;
   document.getElementById("edit-sku").value = item.sku;
   document.getElementById("edit-category").value = item.category;
+  document.getElementById("edit-supplier").value = item.supplier || "";
   document.getElementById("edit-price").value = item.price;
   document.getElementById("edit-min").value = item.min_stock;
   document.getElementById("edit-modal").classList.remove("hidden");
@@ -190,6 +187,7 @@ async function saveEdit(event) {
     name: document.getElementById("edit-name").value.trim(),
     sku: document.getElementById("edit-sku").value.trim().toUpperCase(),
     category: document.getElementById("edit-category").value.trim(),
+    supplier: document.getElementById("edit-supplier").value.trim() || "N/A",
     price: parseFloat(document.getElementById("edit-price").value),
     min_stock: parseInt(document.getElementById("edit-min").value, 10)
   };
@@ -204,14 +202,13 @@ async function saveEdit(event) {
     "UPDATED",
     updates.sku,
     updates.name,
-    `Price $${updates.price.toFixed(2)}, Alert <= ${updates.min_stock}`,
+    `Price ₱${updates.price.toFixed(2)}, Supplier: ${updates.supplier}, Alert <= ${updates.min_stock}`,
     existing.qty
   );
   closeEditModal();
   await loadCloudData();
 }
 
-// DELETE
 async function deleteItem(id) {
   const item = inventoryItems.find((i) => i.id === id);
   if (!item || !confirm(`Delete ${item.name}?`)) return;
@@ -226,7 +223,6 @@ async function deleteItem(id) {
   await loadCloudData();
 }
 
-// Render KPIs + Tables
 function renderTables() {
   const query = document.getElementById("search-input").value.trim().toLowerCase();
 
@@ -237,7 +233,7 @@ function renderTables() {
 
   document.getElementById("stat-products").textContent = totalProducts;
   document.getElementById("stat-units").textContent = totalUnits;
-  document.getElementById("stat-value").textContent = `$${totalValue.toFixed(2)}`;
+  document.getElementById("stat-value").textContent = `₱${totalValue.toFixed(2)}`;
   document.getElementById("stat-low").textContent = lowStockCount;
   document.getElementById("history-count").textContent = historyLogs.length;
 
@@ -245,7 +241,8 @@ function renderTables() {
     (i) =>
       i.name.toLowerCase().includes(query) ||
       i.sku.toLowerCase().includes(query) ||
-      i.category.toLowerCase().includes(query)
+      i.category.toLowerCase().includes(query) ||
+      (i.supplier || "").toLowerCase().includes(query)
   );
 
   document.getElementById("inventory-tbody").innerHTML = filtered.length
@@ -257,7 +254,8 @@ function renderTables() {
               <td><strong>${escapeHtml(item.sku)}</strong></td>
               <td>${escapeHtml(item.name)}</td>
               <td>${escapeHtml(item.category)}</td>
-              <td>$${Number(item.price).toFixed(2)}</td>
+              <td>${escapeHtml(item.supplier || "N/A")}</td>
+              <td>₱${Number(item.price).toFixed(2)}</td>
               <td><strong>${item.qty}</strong></td>
               <td>
                 <span class="badge ${isLow ? "badge-low" : "badge-ok"}">
@@ -276,7 +274,7 @@ function renderTables() {
           `;
         })
         .join("")
-    : `<tr><td colspan="8" class="muted">No inventory items found. Add a product above.</td></tr>`;
+    : `<tr><td colspan="9" class="muted">No inventory items found. Add a product above.</td></tr>`;
 
   document.getElementById("history-tbody").innerHTML = historyLogs.length
     ? historyLogs
@@ -316,12 +314,11 @@ function renderTables() {
     : `<tr><td colspan="6" class="muted">No activity recorded yet.</td></tr>`;
 }
 
-// CSV Exports
 function exportInventoryCSV() {
   const rows = [
-    ["SKU", "Product Name", "Category", "Quantity", "Unit Price", "Total Value", "Low Stock Alert"],
+    ["SKU", "Product Name", "Category", "Supplier", "Quantity", "Unit Price (PHP)", "Total Value (PHP)", "Low Stock Alert"],
     ...inventoryItems.map((i) => [
-      i.sku, i.name, i.category, i.qty, Number(i.price).toFixed(2), (i.qty * Number(i.price)).toFixed(2), i.min_stock
+      i.sku, i.name, i.category, i.supplier || "N/A", i.qty, Number(i.price).toFixed(2), (i.qty * Number(i.price)).toFixed(2), i.min_stock
     ])
   ];
   downloadCSV(rows, "inventory_export.csv");
