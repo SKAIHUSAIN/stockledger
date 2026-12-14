@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockLedger — Cloud Inventory & Audit Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <!-- AUTHENTICATION VIEW -->
+  <div id="auth-view" class="auth-wrapper">
+    <div class="auth-card">
+      <h1>StockLedger</h1>
+      <p class="subtitle">Multi-Business Cloud Inventory & Audit Log</p>
+
+      <div class="auth-tabs">
+        <button id="tab-login" class="active" onclick="switchAuthMode('login')">Log In</button>
+        <button id="tab-signup" onclick="switchAuthMode('signup')">Create Account</button>
+      </div>
+
+      <form id="auth-form" onsubmit="handleAuth(event)">
+        <div id="business-name-group" class="form-group hidden">
+          <label for="business-name">Business Name</label>
+          <input type="text" id="business-name" placeholder="e.g., Northside Hardware" />
+        </div>
+
+        <div class="form-group">
+          <label for="email">Business Email</label>
+          <input type="email" id="email" required placeholder="owner@business.com" />
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password (min 6 characters)</label>
+          <input type="password" id="password" required minlength="6" placeholder="Enter password" />
+        </div>
+
+        <p id="auth-error" class="error-text"></p>
+        <button type="submit" id="auth-submit-btn" class="btn-primary full-width">Log In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- DASHBOARD VIEW -->
+  <div id="dashboard-view" class="hidden">
+    <header class="topbar">
+      <div>
+        <h2 id="display-business-name">Business Dashboard</h2>
+        <span id="display-user-email" class="muted"></span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn-secondary" onclick="exportInventoryCSV()">Export Stock CSV</button>
+        <button class="btn-secondary" onclick="exportHistoryCSV()">Export History CSV</button>
+        <button class="btn-danger" onclick="logout()">Log Out</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- 4 ACTIONABLE OWNER METRICS -->
+      <section class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-label">Unique Products</span>
+          <strong id="stat-products" class="stat-value">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Total Units in Stock</span>
+          <strong id="stat-units" class="stat-value">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Total Inventory Value</span>
+          <strong id="stat-value" class="stat-value">$0.00</strong>
+        </div>
+        <div class="stat-card alert-card">
+          <span class="stat-label">Low-Stock Alerts</span>
+          <strong id="stat-low" class="stat-value">0</strong>
+        </div>
+      </section>
+
+      <!-- TABS -->
+      <div class="view-tabs">
+        <button id="nav-inventory" class="view-tab active" onclick="switchDashboardTab('inventory')">
+          Inventory Items
+        </button>
+        <button id="nav-history" class="view-tab" onclick="switchDashboardTab('history')">
+          History Log (<span id="history-count">0</span>)
+        </button>
+      </div>
+
+      <!-- INVENTORY PANEL (CREATE, READ, UPDATE, DELETE) -->
+      <section id="panel-inventory">
+        <div class="card">
+          <h3>Add New Product</h3>
+          <form id="item-form" class="item-grid" onsubmit="addItem(event)">
+            <input type="text" id="item-name" required placeholder="Product Name *" />
+            <input type="text" id="item-sku" required placeholder="SKU (e.g. SKU-01) *" />
+            <input type="text" id="item-category" required placeholder="Category *" />
+            <input type="number" id="item-qty" required min="0" placeholder="Initial Qty *" />
+            <input type="number" id="item-price" required min="0" step="0.01" placeholder="Unit Price ($) *" />
+            <input type="number" id="item-min" required min="0" placeholder="Low-Stock Alert At *" />
+            <button type="submit" class="btn-primary">+ Add Product</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="table-header">
+            <h3>Current Stock</h3>
+            <input type="text" id="search-input" placeholder="Search by name, SKU, or category..." oninput="renderTables()" />
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Product Name</th>
+                  <th>Category</th>
+                  <th>Unit Price</th>
+                  <th>In Stock</th>
+                  <th>Status</th>
+                  <th>Quick Stock</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="inventory-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TIMESTAMPED HISTORY PANEL -->
+      <section id="panel-history" class="hidden">
+        <div class="card">
+          <div class="table-header">
+            <div>
+              <h3>Stock Activity History</h3>
+              <p class="muted">Cloud-synced audit log recording every creation, edit, stock adjustment, and deletion with date & time.</p>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date & Time</th>
+                  <th>Action</th>
+                  <th>SKU</th>
+                  <th>Product Name</th>
+                  <th>Change / Details</th>
+                  <th>Resulting Stock</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- EDIT MODAL (UPDATE) -->
+  <div id="edit-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Edit Product Details</h3>
+      <form id="edit-form" onsubmit="saveEdit(event)">
+        <input type="hidden" id="edit-id" />
+        <div class="form-group">
+          <label>Product Name</label>
+          <input type="text" id="edit-name" required />
+        </div>
+        <div class="form-group">
+          <label>SKU</label>
+          <input type="text" id="edit-sku" required />
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <input type="text" id="edit-category" required />
+        </div>
+        <div class="form-group">
+          <label>Unit Price ($)</label>
+          <input type="number" id="edit-price" required min="0" step="0.01" />
+        </div>
+        <div class="form-group">
+          <label>Low-Stock Alert Threshold</label>
+          <input type="number" id="edit-min" required min="0" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeEditModal()">Cancel</button>
+          <button type="submit" class="btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
