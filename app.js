@@ -13,6 +13,10 @@ let isFirstLoad = true;
 const pendingDeltas = {};
 const pendingTimers = {};
 
+function isItemLow(item) {
+  return Number(item.qty) <= Number(item.min_stock);
+}
+
 window.addEventListener("DOMContentLoaded", async () => {
   const { data: { session } } = await sb.auth.getSession();
   if (session?.user) {
@@ -88,11 +92,13 @@ async function showDashboard() {
 }
 
 function switchDashboardTab(tab) {
-  const isInv = tab === "inventory";
-  document.getElementById("nav-inventory").classList.toggle("active", isInv);
-  document.getElementById("nav-history").classList.toggle("active", !isInv);
-  document.getElementById("panel-inventory").classList.toggle("hidden", !isInv);
-  document.getElementById("panel-history").classList.toggle("hidden", isInv);
+  document.getElementById("nav-inventory").classList.toggle("active", tab === "inventory");
+  document.getElementById("nav-alerts").classList.toggle("active", tab === "alerts");
+  document.getElementById("nav-history").classList.toggle("active", tab === "history");
+
+  document.getElementById("panel-inventory").classList.toggle("hidden", tab !== "inventory");
+  document.getElementById("panel-alerts").classList.toggle("hidden", tab !== "alerts");
+  document.getElementById("panel-history").classList.toggle("hidden", tab !== "history");
 }
 
 async function loadCloudData() {
@@ -110,10 +116,8 @@ async function loadCloudData() {
 
   if (isFirstLoad) {
     isFirstLoad = false;
-    const lowItem = inventoryItems.find((i) => i.qty <= i.min_stock);
-    if (lowItem) {
-      showLowStockToast(lowItem);
-    }
+    const lowItems = inventoryItems.filter(isItemLow);
+    lowItems.slice(0, 2).forEach((item) => showLowStockToast(item));
   }
 }
 
@@ -156,7 +160,7 @@ async function addItem(event) {
   if (data && data[0]) {
     inventoryItems.unshift(data[0]);
     renderTables();
-    if (data[0].qty <= data[0].min_stock) {
+    if (isItemLow(data[0])) {
       showLowStockToast(data[0]);
     }
   }
@@ -170,16 +174,19 @@ function adjustStock(id, delta) {
   const item = inventoryItems.find((i) => i.id === id);
   if (!item) return;
 
-  if (item.qty + delta < 0) {
+  if (Number(item.qty) + delta < 0) {
     showInfoToast("Stock cannot go below 0.");
     return;
   }
 
-  // 1. Update UI immediately (0ms delay)
-  item.qty += delta;
+  item.qty = Number(item.qty) + delta;
   renderTables();
 
-  // 2. Accumulate rapid clicks and sync to Supabase once user pauses for 400ms
+  // Remove any stale toast immediately if stock is now above threshold
+  if (!isItemLow(item)) {
+    dismissToastForItem(id);
+  }
+
   pendingDeltas[id] = (pendingDeltas[id] || 0) + delta;
   clearTimeout(pendingTimers[id]);
 
@@ -202,7 +209,7 @@ function adjustStock(id, delta) {
     const changeLabel = totalDelta > 0 ? `+${totalDelta}` : `${totalDelta}`;
     await logHistory(actionType, currentItem.sku, currentItem.name, changeLabel, currentItem.qty);
 
-    if (totalDelta < 0 && currentItem.qty <= currentItem.min_stock) {
+    if (totalDelta < 0 && isItemLow(currentItem)) {
       showLowStockToast(currentItem);
     }
   }, 400);
@@ -231,14 +238,20 @@ async function applyBulkAdjust(direction) {
   if (!item || isNaN(amount) || amount <= 0) return;
 
   const delta = direction * amount;
-  if (item.qty + delta < 0) {
+  if (Number(item.qty) + delta < 0) {
     alert(`Cannot deduct ${amount} units — only ${item.qty} in stock.`);
     return;
   }
 
   closeBulkModal();
-  item.qty += delta;
+  item.qty = Number(item.qty) + delta;
   renderTables();
+
+  if (isItemLow(item)) {
+    if (delta < 0) showLowStockToast(item);
+  } else {
+    dismissToastForItem(id);
+  }
 
   const { error } = await sb.from("inventory").update({ qty: item.qty }).eq("id", id);
   if (error) {
@@ -250,10 +263,6 @@ async function applyBulkAdjust(direction) {
   const actionType = delta > 0 ? "STOCK IN" : "STOCK OUT";
   const changeLabel = delta > 0 ? `+${delta} (bulk)` : `${delta} (bulk)`;
   await logHistory(actionType, item.sku, item.name, changeLabel, item.qty);
-
-  if (delta < 0 && item.qty <= item.min_stock) {
-    showLowStockToast(item);
-  }
 }
 
 // EDIT PRODUCT DETAILS MODAL (INCLUDES DIRECT IN-STOCK UNITS EDITING)
@@ -282,8 +291,10 @@ async function saveEdit(event) {
   const existing = inventoryItems.find((i) => i.id === id);
   if (!existing) return;
 
+  const oldQty = Number(existing.qty);
   const newQty = parseInt(document.getElementById("edit-qty").value, 10);
-  const qtyDiff = newQty - existing.qty;
+  const newMin = parseInt(document.getElementById("edit-min").value, 10);
+  const qtyDiff = newQty - oldQty;
 
   const updates = {
     name: document.getElementById("edit-name").value.trim(),
@@ -292,12 +303,19 @@ async function saveEdit(event) {
     supplier: document.getElementById("edit-supplier").value.trim() || "N/A",
     qty: newQty,
     price: parseFloat(document.getElementById("edit-price").value),
-    min_stock: parseInt(document.getElementById("edit-min").value, 10)
+    min_stock: newMin
   };
 
   Object.assign(existing, updates);
   closeEditModal();
   renderTables();
+
+  // Strictly check numeric stock vs threshold and remove stale toast if healthy
+  if (isItemLow(existing)) {
+    showLowStockToast(existing);
+  } else {
+    dismissToastForItem(id);
+  }
 
   const { error } = await sb.from("inventory").update(updates).eq("id", id);
   if (error) {
@@ -319,10 +337,6 @@ async function saveEdit(event) {
       newQty
     );
   }
-
-  if (newQty <= updates.min_stock) {
-    showLowStockToast(existing);
-  }
 }
 
 // DELETE
@@ -330,6 +344,7 @@ async function deleteItem(id) {
   const item = inventoryItems.find((i) => i.id === id);
   if (!item || !confirm(`Delete ${item.name}?`)) return;
 
+  dismissToastForItem(id);
   inventoryItems = inventoryItems.filter((i) => i.id !== id);
   renderTables();
 
@@ -345,22 +360,24 @@ async function deleteItem(id) {
 
 // FLOATING LOW-STOCK TOAST & SUPPLIER NOTIFICATION FLOW
 function getSuggestedRestockQty(item) {
-  return Math.max(item.min_stock * 2 - item.qty, item.min_stock, 10);
+  const min = Number(item.min_stock);
+  const qty = Number(item.qty);
+  return Math.max(min * 2 - qty, min, 10);
 }
 
-function triggerLowStockReminder() {
-  const lowItem = inventoryItems.find((i) => i.qty <= i.min_stock);
-  if (!lowItem) {
-    showInfoToast("All products are currently above their low-stock threshold.");
-    return;
-  }
-  showLowStockToast(lowItem);
+function dismissToastForItem(id) {
+  const existingToast = document.getElementById(`toast-${id}`);
+  if (existingToast) existingToast.remove();
 }
 
 function showLowStockToast(item) {
+  if (!isItemLow(item)) {
+    dismissToastForItem(item.id);
+    return;
+  }
+
   const container = document.getElementById("toast-container");
-  const existingToast = document.getElementById(`toast-${item.id}`);
-  if (existingToast) existingToast.remove();
+  dismissToastForItem(item.id);
 
   const suggestedQty = getSuggestedRestockQty(item);
   const supplierLabel = item.supplier && item.supplier !== "N/A" ? item.supplier : "Assigned Supplier";
@@ -371,7 +388,7 @@ function showLowStockToast(item) {
   toast.innerHTML = `
     <div class="toast-top">
       <span class="toast-title">⚠️ Low-Stock Alert: ${escapeHtml(item.name)}</span>
-      <button class="toast-close" onclick="this.closest('.toast-card').remove()" title="Dismiss">×</button>
+      <button class="toast-close" onclick="this.closest('.toast-card').remove()" title="Dismiss (you can still review this in the Low-Stock Alerts tab)">×</button>
     </div>
     <div class="toast-body">
       Only <strong>${item.qty}</strong> left (Threshold: ${item.min_stock}).<br/>
@@ -404,8 +421,7 @@ function openRestockModal(id) {
   const item = inventoryItems.find((i) => i.id === id);
   if (!item) return;
 
-  const toastEl = document.getElementById(`toast-${id}`);
-  if (toastEl) toastEl.remove();
+  dismissToastForItem(id);
 
   const suggestedQty = getSuggestedRestockQty(item);
   document.getElementById("restock-id").value = item.id;
@@ -447,7 +463,7 @@ async function copySupplierNoticeOnly() {
     await navigator.clipboard.writeText(msg);
   }
   closeRestockModal();
-  showInfoToast("Supplier notification copied to clipboard!");
+  showInfoToast("Supplier notice copied! You can revisit it anytime in the Low-Stock Alerts tab.");
 
   if (item) {
     await logHistory("NOTIFIED", item.sku, item.name, `Notified ${supplier} (need +${qty})`, item.qty);
@@ -470,10 +486,15 @@ async function confirmRestockOrder() {
     await navigator.clipboard.writeText(msg);
   }
 
-  item.qty += qty;
+  item.qty = Number(item.qty) + qty;
   item.supplier = supplier;
   closeRestockModal();
   renderTables();
+
+  if (!isItemLow(item)) {
+    dismissToastForItem(id);
+  }
+
   showInfoToast(`Restocked +${qty} units & copied supplier message!`);
 
   const { error } = await sb
@@ -490,20 +511,24 @@ async function confirmRestockOrder() {
   await logHistory("STOCK IN", item.sku, item.name, `+${qty} restock (${supplier})`, item.qty);
 }
 
-// RENDER TABLES & METRICS
+// RENDER TABLES, ALERTS TAB & METRICS
 function renderTables() {
   const query = document.getElementById("search-input").value.trim().toLowerCase();
+  const lowItems = inventoryItems.filter(isItemLow);
 
   const totalProducts = inventoryItems.length;
-  const totalUnits = inventoryItems.reduce((sum, i) => sum + i.qty, 0);
-  const totalValue = inventoryItems.reduce((sum, i) => sum + i.qty * Number(i.price), 0);
-  const lowStockCount = inventoryItems.filter((i) => i.qty <= i.min_stock).length;
+  const totalUnits = inventoryItems.reduce((sum, i) => sum + Number(i.qty), 0);
+  const totalValue = inventoryItems.reduce((sum, i) => sum + Number(i.qty) * Number(i.price), 0);
 
   document.getElementById("stat-products").textContent = totalProducts;
   document.getElementById("stat-units").textContent = totalUnits;
   document.getElementById("stat-value").textContent = `₱${totalValue.toFixed(2)}`;
-  document.getElementById("stat-low").textContent = lowStockCount;
+  document.getElementById("stat-low").textContent = lowItems.length;
+  document.getElementById("alerts-count").textContent = lowItems.length;
   document.getElementById("history-count").textContent = historyLogs.length;
+
+  const alertsTabBtn = document.getElementById("nav-alerts");
+  alertsTabBtn.classList.toggle("has-alerts", lowItems.length > 0);
 
   const filtered = inventoryItems.filter(
     (i) =>
@@ -516,7 +541,7 @@ function renderTables() {
   document.getElementById("inventory-tbody").innerHTML = filtered.length
     ? filtered
         .map((item) => {
-          const isLow = item.qty <= item.min_stock;
+          const isLow = isItemLow(item);
           return `
             <tr>
               <td><strong>${escapeHtml(item.sku)}</strong></td>
@@ -546,7 +571,41 @@ function renderTables() {
         .join("")
     : `<tr><td colspan="9" class="muted">No inventory items found. Add a product above.</td></tr>`;
 
+  renderAlertsPanel(lowItems);
   renderHistoryOnly();
+}
+
+function renderAlertsPanel(lowItems) {
+  const container = document.getElementById("alerts-list");
+  if (!lowItems.length) {
+    container.innerHTML = `<p class="muted">All products are currently above their low-stock alert threshold.</p>`;
+    return;
+  }
+
+  container.innerHTML = lowItems
+    .map((item) => {
+      const suggestedQty = getSuggestedRestockQty(item);
+      const supplierLabel = item.supplier && item.supplier !== "N/A" ? item.supplier : "Not assigned";
+      return `
+        <div class="alert-item-card">
+          <div>
+            <div class="alert-item-header">
+              <span class="alert-item-title">${escapeHtml(item.name)} (${escapeHtml(item.sku)})</span>
+              <span class="badge badge-low">Low Stock</span>
+            </div>
+            <div class="alert-item-meta" style="margin-top: 0.45rem;">
+              <div><strong>Current Stock:</strong> ${item.qty} units (Alert threshold: ${item.min_stock})</div>
+              <div><strong>Supplier:</strong> ${escapeHtml(supplierLabel)}</div>
+              <div><strong>Recommended Order:</strong> +${suggestedQty} units</div>
+            </div>
+          </div>
+          <button class="btn-primary full-width" onclick="openRestockModal('${item.id}')">
+            Modify / Notify Supplier
+          </button>
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function renderHistoryOnly() {

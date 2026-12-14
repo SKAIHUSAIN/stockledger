@@ -71,8 +71,8 @@
           <span class="stat-label">Total Inventory Value</span>
           <strong id="stat-value" class="stat-value">₱0.00</strong>
         </div>
-        <div class="stat-card alert-card" onclick="triggerLowStockReminder()" title="Click to review low-stock items">
-          <span class="stat-label">Low-Stock Alerts (Click to Notify)</span>
+        <div class="stat-card alert-card" onclick="switchDashboardTab('alerts')" title="Click to review all low-stock items">
+          <span class="stat-label">Low-Stock Alerts (Click to Review)</span>
           <strong id="stat-low" class="stat-value">0</strong>
         </div>
       </section>
@@ -81,6 +81,9 @@
       <div class="view-tabs">
         <button id="nav-inventory" class="view-tab active" onclick="switchDashboardTab('inventory')">
           Inventory Items
+        </button>
+        <button id="nav-alerts" class="view-tab" onclick="switchDashboardTab('alerts')">
+          Low-Stock Alerts (<span id="alerts-count">0</span>)
         </button>
         <button id="nav-history" class="view-tab" onclick="switchDashboardTab('history')">
           History Log (<span id="history-count">0</span>)
@@ -126,6 +129,19 @@
               <tbody id="inventory-tbody"></tbody>
             </table>
           </div>
+        </div>
+      </section>
+
+      <!-- LOW-STOCK ALERTS & SUPPLIER NOTIFICATION CENTER -->
+      <section id="panel-alerts" class="hidden">
+        <div class="card">
+          <div class="table-header">
+            <div>
+              <h3>Low-Stock Supplier Reminders</h3>
+              <p class="muted">Revisit any product running low, customize the supplier and restock quantity, copy the notice, or confirm restock.</p>
+            </div>
+          </div>
+          <div id="alerts-list" class="alerts-grid"></div>
         </div>
       </section>
 
